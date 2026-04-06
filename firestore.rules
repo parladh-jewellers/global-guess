@@ -1,0 +1,102 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (request.auth.token.email == "krishnaverma0170@gmail.com" && request.auth.token.email_verified == true);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll(['text', 'options', 'votes', 'totalVotes', 'dateActive']) &&
+             data.text is string && data.text.size() > 0 && data.text.size() < 500 &&
+             data.options is list && data.options.size() >= 2 && data.options.size() <= 6 &&
+             data.votes is map &&
+             data.totalVotes is number && data.totalVotes >= 0 &&
+             data.dateActive is string && data.dateActive.matches("^\\d{4}-\\d{2}-\\d{2}(-\\d{2})?$");
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['displayName', 'streak', 'totalAnswered', 'accuracyScore']) &&
+             data.displayName is string && data.displayName.size() <= 100 &&
+             data.streak is number && data.streak >= 0 &&
+             data.totalAnswered is number && data.totalAnswered >= 0 &&
+             data.accuracyScore is number && data.accuracyScore >= 0 && data.accuracyScore <= 100 &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2000)) &&
+             (!('lastAnswerDate' in data) || data.lastAnswerDate == '' || (data.lastAnswerDate is string && data.lastAnswerDate.matches("^\\d{4}-\\d{2}-\\d{2}$")));
+    }
+
+    function isValidAnswer(data, answerId) {
+      return data.keys().hasAll(['userId', 'questionId', 'selectedOptionIndex', 'timestamp']) &&
+             data.userId == request.auth.uid &&
+             data.questionId is string && data.questionId.size() > 0 &&
+             data.selectedOptionIndex is number && data.selectedOptionIndex >= 0 &&
+             data.timestamp is string &&
+             answerId == data.userId + '_' + data.questionId;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /questions/{questionId} {
+      // Anyone can read questions
+      allow read: if true;
+      
+      // Allow authenticated users to create questions (for auto-seeding the daily question)
+      // In a real production app, this would be restricted to admins or a backend service.
+      allow create: if isAuthenticated() && isValidQuestion(request.resource.data);
+      
+      // Allow users to update votes
+      allow update: if isAuthenticated() && 
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes', 'totalVotes']) &&
+                    request.resource.data.totalVotes == resource.data.totalVotes + 1 &&
+                    // Verify consistency: The user must be creating their answer document in the same batch
+                    getAfter(/databases/$(database)/documents/answers/$(request.auth.uid + '_' + questionId)) != null;
+                    
+      allow delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      // Users can only read and write their own data
+      allow read: if isOwner(userId);
+      
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) &&
+                    // Ensure they aren't changing their displayName to something huge
+                    request.resource.data.displayName.size() <= 100;
+                    
+      allow delete: if isAdmin();
+    }
+
+    match /answers/{answerId} {
+      // Users can only read their own answers
+      allow read: if isAuthenticated() && (resource == null || resource.data.userId == request.auth.uid) || answerId.matches(request.auth.uid + '_.*');
+      
+      // Users can create an answer, but only once per question (enforced by document ID)
+      allow create: if isAuthenticated() && isValidAnswer(request.resource.data, answerId);
+      
+      // Answers cannot be changed once submitted
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "entities": {
+    "Question": {
+      "title": "Question",
+      "description": "A daily question for users to guess the global consensus on.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The question text."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The available options to choose from."
+        },
+        "votes": {
+          "type": "object",
+          "description": "A map of option index to the number of votes it received."
+        },
+        "totalVotes": {
+          "type": "number",
+          "description": "The total number of votes cast for this question."
+        },
+        "dateActive": {
+          "type": "string",
+          "format": "date",
+          "description": "The date this question is active (YYYY-MM-DD)."
+        }
+      },
+      "required": ["text", "options", "votes", "totalVotes", "dateActive"]
+    },
+    "User": {
+      "title": "User",
+      "description": "A user of the application.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "description": "The user's display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "The user's profile photo URL."
+        },
+        "streak": {
+          "type": "number",
+          "description": "The user's current daily streak."
+        },
+        "lastAnswerDate": {
+          "type": "string",
+          "format": "date",
+          "description": "The date the user last answered a question (YYYY-MM-DD)."
+        },
+        "totalAnswered": {
+          "type": "number",
+          "description": "Total number of questions answered."
+        },
+        "accuracyScore": {
+          "type": "number",
+          "description": "The user's overall accuracy score."
+        }
+      },
+      "required": ["displayName", "streak", "totalAnswered", "accuracyScore"]
+    },
+    "Answer": {
+      "title": "Answer",
+      "description": "A user's answer to a specific question.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The ID of the user who answered."
+        },
+        "questionId": {
+          "type": "string",
+          "description": "The ID of the question answered."
+        },
+        "selectedOptionIndex": {
+          "type": "number",
+          "description": "The index of the option the user selected."
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the answer was submitted."
+        }
+      },
+      "required": ["userId", "questionId", "selectedOptionIndex", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/questions/{questionId}": {
+      "schema": {
+        "$ref": "#/entities/Question"
+      },
+      "description": "Stores the daily questions."
+    },
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/User"
+      },
+      "description": "Stores user profiles and stats."
+    },
+    "/answers/{answerId}": {
+      "schema": {
+        "$ref": "#/entities/Answer"
+      },
+      "description": "Stores individual user answers to prevent double voting and track history."
+    }
+  }
+}
